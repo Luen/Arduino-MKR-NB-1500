@@ -1,0 +1,135 @@
+# Crystal Creek gauge server: Mosquitto -> Node-RED -> InfluxDB -> Grafana
+#
+#   cp .env.example .env && ./scripts/setup.sh && docker compose up -d
+#
+# See ../dev-docs/deploy.md for the full walkthrough (Odroid, router, DNS).
+#
+# Image tags are pinned to a minor version on purpose: Watchtower on the host
+# will pick up patch rebuilds of these tags but won't jump a major version
+# (e.g. InfluxDB 2 -> 3), which would need a data migration.
+
+name: crystal-creek
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: cc-mosquitto
+    restart: unless-stopped
+    ports:
+      # The only port meant to be reachable from the internet (router forward).
+      - "${MQTT_DEVICE_BIND:-0.0.0.0}:${MQTT_DEVICE_PORT:-1883}:1884"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/config/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/config/passwd:/mosquitto/config/passwd:ro
+      - mosquitto-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "localhost", "-p", "1883", "-t", "healthcheck", "-m", "ok"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: cc-influxdb
+    restart: unless-stopped
+    ports:
+      - "${LAN_BIND:-0.0.0.0}:${INFLUX_PORT:-8086}:8086"
+    environment:
+      # First start only: creates the org, bucket, admin user and token.
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_ADMIN_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASSWORD:?set INFLUX_ADMIN_PASSWORD in .env}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-crystal-creek}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-gauge}
+      DOCKER_INFLUXDB_INIT_RETENTION: ${INFLUX_RETENTION:-0}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:?set INFLUX_TOKEN in .env}
+      INFLUXD_REPORTING_DISABLED: "true"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  nodered:
+    image: nodered/node-red:4.0
+    container_name: cc-nodered
+    restart: unless-stopped
+    depends_on:
+      mosquitto:
+        condition: service_started
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "${LAN_BIND:-0.0.0.0}:${NODERED_PORT:-1880}:1880"
+    environment:
+      TZ: ${TZ:-Australia/Brisbane}
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ${INFLUX_ORG:-crystal-creek}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:-gauge}
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+      MQTT_TOPIC_ROOT: ${MQTT_TOPIC_ROOT:-crystalcreek}
+      # Distance from the sensor face down to gauge zero (e.g. the creek bed or
+      # the level you want to call 0 m). water_level = this - measured distance.
+      GAUGE_ZERO_DISTANCE_MM: ${GAUGE_ZERO_DISTANCE_MM:-0}
+      NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET:?run scripts/setup.sh}
+      NODE_RED_ADMIN_USER: ${NODE_RED_ADMIN_USER:-admin}
+      NODE_RED_ADMIN_HASH: ${NODE_RED_ADMIN_HASH:-}
+    volumes:
+      # flows.json and settings.js are tracked in git; everything else Node-RED
+      # writes in here (node_modules, .config*, backups) is git-ignored.
+      - ./nodered:/data
+
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    container_name: cc-grafana
+    restart: unless-stopped
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    ports:
+      - "${LAN_BIND:-0.0.0.0}:${GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-}
+      # Optional read-only public view of the dashboard (e.g. behind cloudflared).
+      GF_AUTH_ANONYMOUS_ENABLED: ${GRAFANA_ANONYMOUS:-false}
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/crystal-creek.json
+      INFLUX_ORG: ${INFLUX_ORG:-crystal-creek}
+      INFLUX_BUCKET: ${INFLUX_BUCKET:-gauge}
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  # Optional: keeps a Cloudflare DNS record (DNS-only, not proxied) pointed at
+  # your home IP so the station can find the broker. Enable with
+  #   docker compose --profile ddns up -d
+  ddns:
+    image: favonia/cloudflare-ddns:1
+    container_name: cc-ddns
+    profiles: ["ddns"]
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    cap_drop: [all]
+    security_opt: [no-new-privileges:true]
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      DOMAINS: ${DDNS_HOSTNAME:-}
+      PROXIED: "false"
+      IP6_PROVIDER: none
+
+volumes:
+  mosquitto-data:
+  influxdb-data:
+  influxdb-config:
+  grafana-data:

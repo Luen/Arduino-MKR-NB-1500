@@ -1,0 +1,5 @@
+# Node-RED writes its runtime state here. Only flows.json and settings.js are source.
+*
+!.gitignore
+!flows.json
+!settings.js

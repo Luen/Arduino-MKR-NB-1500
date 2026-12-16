@@ -1,0 +1,8 @@
+# PlatformIO
+.pio/
+firmware/include/secrets.h
+# Arduino IDE example secrets (keep the committed blank ones)
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
