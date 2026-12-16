@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 MOSQUITTO_IMAGE=eclipse-mosquitto:2.0
-NODERED_IMAGE=nodered/node-red:4.0
+NODERED_IMAGE=nodered/node-red:4.1
 
 if [[ ! -f .env ]]; then
   cp .env.example .env

@@ -101,7 +101,7 @@ void upload(uint32_t now) {
 
   DeviceInfo info{now - bootRtc, resetCause, buffered};
   UplinkStatus status;
-  const size_t sent = uplinkSend(buffer, buffered, now, info, utcOffset, status);
+  const size_t sent = uplinkSend(buffer, buffered, rtcNow, info, utcOffset, status);
   if (sent > 0) {
     // Remember the newest delivered distance for rise detection.
     for (size_t i = sent; i-- > 0;) {
@@ -122,7 +122,12 @@ void sleepUntil(uint32_t wakeAt) {
   if (wakeAt <= now) {
     return;
   }
-  const uint32_t seconds = wakeAt - now;
+  uint32_t seconds = wakeAt - now;
+  // The RTC alarm has 1 s resolution; a very short sleep can set an alarm
+  // that has already passed and never wake. Don't go below 3 s.
+  if (seconds < 3) {
+    seconds = 3;
+  }
   Serial.flush();
 #if BENCH_MODE
   // Stay awake so the USB serial monitor keeps working.
@@ -159,8 +164,12 @@ void setup() {
   LOGF("\nCrystal Creek gauge %s, reset cause 0x%02x\n", FIRMWARE_VERSION, resetCause);
 
   watchdogBegin(WATCHDOG_TIMEOUT_S);
-  // Initialise the hardware RTC through ArduinoLowPower so both agree.
+  // ArduinoLowPower keeps its own RTCZero instance for the wake alarm; set
+  // that up first. Our instance must also be begun: RTCZero only issues a
+  // hardware read request on an instance where begin() has run, otherwise
+  // getEpoch() returns a stale value.
   LowPower.attachInterruptWakeup(RTC_ALARM_WAKEUP, nullptr, CHANGE);
+  rtc.begin(false);
   bootRtc = rtcNow();
 
   sensorsBegin();

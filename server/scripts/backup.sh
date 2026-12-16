@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Back up InfluxDB (native backup), Grafana's DB and Node-RED's folder into
 # ./backups/<timestamp>/. Run from cron, e.g. daily:
-#   15 3 * * * cd /home/luen/crystal-creek/server && ./scripts/backup.sh >/dev/null
+#   15 3 * * * cd $HOME/crystal-creek/server && ./scripts/backup.sh >/dev/null
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

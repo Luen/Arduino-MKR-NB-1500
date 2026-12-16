@@ -20,14 +20,15 @@ void modemOff();
 // the readings in chunks and powers the modem off again. Returns how many
 // readings (from the front of `readings`) were delivered.
 //
-// `utcOffset` is UTC epoch minus RTC seconds. It's 0 until the network has
-// given us the time; uplinkSend updates it when it can.
+// `rtcNow` returns the current RTC seconds (monotonic). `utcOffset` is UTC
+// epoch minus RTC seconds; it's 0 until the network has given us the time,
+// and uplinkSend updates it when it can.
 struct DeviceInfo {
   uint32_t uptimeS;    // seconds since boot
   uint8_t resetCause;  // PM->RCAUSE at boot (0x20 = watchdog, 0x40 = reset btn)
   size_t buffered;     // readings waiting on the device, including these
 };
 
-size_t uplinkSend(const Reading *readings, size_t count, uint32_t nowRtc,
+size_t uplinkSend(const Reading *readings, size_t count, uint32_t (*rtcNow)(),
                   const DeviceInfo &info, int64_t &utcOffset,
                   UplinkStatus &status);

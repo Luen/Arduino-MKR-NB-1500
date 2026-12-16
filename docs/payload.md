@@ -55,6 +55,8 @@ Node-RED (`server/nodered/flows.json`) writes this to InfluxDB as:
   `rat`, `uptime_s`, `buffered`, `reset_cause`, `readings`, `fw`, stamped with
   the receive time.
 
-Because readings carry the device's UTC timestamp, a re-sent batch (say,
-after a lost PUBACK) overwrites the same points in InfluxDB instead of
-duplicating them.
+Readings carry the device's UTC timestamp (RTC + an offset learned from the
+network clock, updated only when it drifts by more than 2 s). So a re-sent
+batch (say, after a lost PUBACK) normally lands on the same timestamps, and
+InfluxDB overwrites the points instead of duplicating them. Readings sent
+before the station's first network time use `a`, and don't have that property.

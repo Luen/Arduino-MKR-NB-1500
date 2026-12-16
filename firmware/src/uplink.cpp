@@ -133,7 +133,7 @@ void modemProvision() {
   modemOff();
 }
 
-size_t uplinkSend(const Reading *readings, size_t count, uint32_t nowRtc,
+size_t uplinkSend(const Reading *readings, size_t count, uint32_t (*rtcNow)(),
                   const DeviceInfo &info, int64_t &utcOffset,
                   UplinkStatus &status) {
   size_t sent = 0;
@@ -165,10 +165,18 @@ size_t uplinkSend(const Reading *readings, size_t count, uint32_t nowRtc,
   status.accessTech = lastComma >= 0 ? cops.substring(lastComma + 1).toInt() : -1;
   LOGF("modem: CSQ %d, COPS %s\n", status.signalCsq, cops.c_str());
 
-  // Network time (UTC). Only trust it if it looks like a real date.
+  // Network time (UTC). Only trust it if it looks like a real date. Read the
+  // RTC at the same moment, so the offset isn't skewed by the attach time.
+  // Keep the existing offset unless it has drifted by more than 2 s, so a
+  // re-sent reading gets exactly the same timestamp (InfluxDB overwrites it).
   const unsigned long utc = nbAccess.getTime();
+  const uint32_t rtcAtUtc = rtcNow();
   if (utc >= kSaneEpoch) {
-    utcOffset = (int64_t)utc - (int64_t)nowRtc;
+    const int64_t offset = (int64_t)utc - (int64_t)rtcAtUtc;
+    const int64_t drift = offset - utcOffset;
+    if (utcOffset == 0 || drift > 2 || drift < -2) {
+      utcOffset = offset;
+    }
     LOGF("time: network UTC %lu\n", utc);
   }
 
@@ -189,6 +197,7 @@ size_t uplinkSend(const Reading *readings, size_t count, uint32_t nowRtc,
   while (sent < count) {
     size_t n = count - sent;
     if (n > READINGS_PER_MESSAGE) n = READINGS_PER_MESSAGE;
+    const uint32_t nowRtc = rtcNow(); // ages are relative to publish time
     size_t len = buildMessage(readings + sent, n, nowRtc, info,
                               info.buffered - sent, utcOffset, status);
     while (len == 0 && n > 1) { // too big: try fewer readings

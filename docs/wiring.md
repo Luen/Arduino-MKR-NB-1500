@@ -3,11 +3,19 @@
 This covers the bridge station: MKR NB 1500, BME280 weather sensor, waterproof
 ultrasonic water-level sensor, LiPo battery and a small solar panel.
 
-> **Status:** written from datasheets, the board's pin definitions in the
-> Arduino SAMD core, and the parts list below. **It has not been built and
-> tested yet.** Check each connection with a multimeter before you plug in the
-> battery, and bench-test everything (`pio run -e gauge_bench`) before it goes
-> on the bridge.
+> **Status: not built or tested yet.** Where the facts come from:
+>
+> - **Pin map:** the board's own definition files in the Arduino SAMD core
+>   (`variants/mkrnb1500`).
+> - **Board specs:** Arduino's published tech specs (`tech-specs.yml` in
+>   arduino/docs-content): 3.3 V I/O, 7 mA per I/O pin, 5–7 V nominal input,
+>   single-cell LiPo ≥ 1500 mAh on JST PH, NB-IoT draw 60–140 mA.
+> - **Sensor, CN3065 and MOSFET ratings:** typical datasheet and listing
+>   values. **Check them against the exact parts you have.**
+>
+> Check each connection with a multimeter before you plug in the battery, and
+> bench-test everything (`pio run -e gauge_bench`) before it goes on the
+> bridge.
 
 ## Parts
 
@@ -30,7 +38,7 @@ actually have. **To buy** = needed and not in the orders.
 | mini560 3.3 V buck | 1 | Bought | Not needed in this design |
 | 10 W 5 V USB-C panels, 1.25 mm micro-JST leads, extra BME280s | | Bought | Other projects (spares here) |
 | **Single-cell LiPo, 3.7 V, ≥ 1500 mAh** (2000–5000 mAh suggested) with JST-PH 2.0 | 1 | **To buy** | Arduino specifies a 1500 mAh minimum for this board because the modem's current peaks are more than USB alone can supply |
-| P-channel logic-level MOSFET: AO3401A or IRLML6402 (SOT-23, on a breakout) | 1 | **To buy** | Switches the ultrasonic sensor off between readings |
+| P-channel logic-level MOSFET: AO3401A or IRLML6402 (SOT-23, on a breakout); must switch fully at −3.3 V V<sub>GS</sub> | 1 | **To buy** | Switches the ultrasonic sensor off between readings |
 | 100 kΩ, 1 kΩ resistors; 47 µF capacitor | 1 each | **To buy** | MOSFET gate pull-up and series resistor; sensor supply decoupling |
 | 1N5819 Schottky diode | 1 | **To buy** | Stops the battery leaking back into the panel at night |
 | IP65+ polycarbonate enclosure, cable glands | 1 | **To buy** | Electronics box. Use a non-metal box so the antenna works |
@@ -106,8 +114,11 @@ Sensors (all grounds common with MKR GND):
    often read 6–7 V with no load. The CN3065 is a 4.4–6 V input part, and the
    diode takes off about 0.3 V. If yours reads much over 6.5 V, add a second
    diode in series or use a different charger.
-5. Don't connect the panel to the MKR's VIN pin. The board is specified for a
-   5 V input there, and a panel's open-circuit voltage is higher than that.
+5. Why not the panel straight into the MKR's VIN pin? Arduino rates the input
+   at 5–7 V nominal, and the board has its own charger. But a "5 V" panel's
+   open-circuit voltage can approach or pass 7 V on a cold, clear morning.
+   The CN3065 is designed for a solar input that sags. If you'd rather use VIN,
+   measure the panel first and add a protection diode.
 
 Why the CN3065 and not the MKR's own charger: it's built for a solar panel's
 sagging input. The MKR's charger expects a steady 5 V USB-style supply. With
@@ -212,8 +223,8 @@ The firmware corrects the speed of sound using the BME280 air temperature
 |---|---|---|---|
 | Asleep (MCU standby, modem off, sensor off) | ~1–3 mA (board regulator, charger IC, LED) | ~58 min | 25–70 |
 | Sampling (BME280 + ultrasonic) | ~30 mA | ~5 s × 4 | ~1 |
-| Modem attach + upload (NB-IoT) | ~100–250 mA average | 30–90 s | 25–150 |
-| **Total** | | | **~50–220 mAh/day** |
+| Modem attach + upload (NB-IoT) | 60–140 mA (Arduino's NB1 figure) | 30–90 s | 15–90 |
+| **Total** | | | **~40–160 mAh/day** |
 
 A 3 W panel gives roughly 1–1.5 Ah a day in a north-Queensland winter, even
 after charger losses and partial shade. So a 3000 mAh LiPo should carry about

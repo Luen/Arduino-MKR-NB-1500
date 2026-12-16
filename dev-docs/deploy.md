@@ -29,8 +29,7 @@ Defaults (all changeable in `.env`):
 | 8086 | InfluxDB UI / API | LAN / Tailscale only |
 | 3300 | Grafana | LAN, or publish via cloudflared |
 
-When this was written, none of these were in use on the Odroid (its other
-containers use 2999–8100 and 17777, but not these four). Check again:
+These were free on the Odroid when this was written. Check again:
 
 ```bash
 sudo ss -ltnp | grep -E ':(1883|1880|8086|3300)\b' || echo "all free"
@@ -48,8 +47,8 @@ nano .env
 
 Set at least:
 
-- `LAN_BIND=192.168.0.101`. This binds Grafana, Node-RED and InfluxDB to the
-  LAN address only, like the Odroid's other services.
+- `LAN_BIND=<odroid-lan-ip>`. This binds Grafana, Node-RED and InfluxDB to the
+  LAN address only, not every interface.
 - `NODE_RED_ADMIN_PASSWORD=...` to put a login on the Node-RED editor.
 - Leave the other secrets blank. The next step fills them in.
 
@@ -91,9 +90,9 @@ down -v` to start over (this **deletes all data**).
 This publishes a fake two-reading message through the **authenticated**
 listener, exactly as the station does. Then check:
 
-- Node-RED (http://192.168.0.101:1880): the decode node shows a green
+- Node-RED (http://<odroid-lan-ip>:1880): the decode node shows a green
   "test-station: 2 readings" status.
-- Grafana (http://192.168.0.101:3300): pick `test-station` in the Station
+- Grafana (http://<odroid-lan-ip>:3300): pick `test-station` in the Station
   dropdown.
 
 To delete the test data afterwards:
@@ -116,7 +115,7 @@ will give you a public IP on request, sometimes for free.
 
 **b. Forward the port.** On the router, forward TCP `1883` (or an unusual
 external port such as 18830, which gets fewer scans) to
-`192.168.0.101:1883`. Forward **only** this port.
+`<odroid-lan-ip>:1883`. Forward **only** this port.
 
 **c. Give it a stable name.** The firmware connects to a hostname
 (`SECRET_MQTT_HOST`). If your home IP changes, use the optional DDNS
@@ -164,8 +163,8 @@ built here yet.
 
 Watchtower on this host updates running containers whose image tag has a
 newer build. The tags here are pinned to a minor version
-(`eclipse-mosquitto:2.0`, `influxdb:2.7`, `nodered/node-red:4.0`,
-`grafana/grafana-oss:11.4.0`). So Watchtower only picks up patch rebuilds,
+(`eclipse-mosquitto:2.0`, `influxdb:2.7`, `nodered/node-red:4.1`,
+`grafana/grafana-oss:12.4.3`). So Watchtower only picks up patch rebuilds,
 never a major upgrade like InfluxDB 2 → 3, which would need a data migration.
 To freeze a service completely, add this to it in `docker-compose.yml`:
 
@@ -178,7 +177,7 @@ To freeze a service completely, add this to it in `docker-compose.yml`:
 
 The Odroid already runs a `cloudflared` tunnel. In Cloudflare Zero Trust →
 Tunnels → your tunnel → Public Hostname, add e.g. `creek.example.com` →
-`http://192.168.0.101:3300`. Then in `.env`:
+`http://<odroid-lan-ip>:3300`. Then in `.env`:
 
 ```
 GRAFANA_ROOT_URL=https://creek.example.com
@@ -198,7 +197,7 @@ Node-RED folder and `.env`. To run it nightly:
 
 ```bash
 crontab -e
-15 3 * * * cd /home/luen/crystal-creek/server && ./scripts/backup.sh >/dev/null 2>&1
+15 3 * * * cd $HOME/crystal-creek/server && ./scripts/backup.sh >/dev/null 2>&1
 ```
 
 Copy `backups/` somewhere off the Odroid now and then. To restore InfluxDB:

@@ -8,9 +8,10 @@ sends them over **Telstra NB-IoT / LTE-M** to a home server running
 Built on an **Arduino MKR NB 1500** (SAMD21 + u-blox SARA-R410M-02B),
 programmed with **PlatformIO**.
 
-> **Status:** firmware compiles and the server stack's configuration and
-> decode logic have been checked, but **none of it has run on the real
-> hardware yet**. See the testing checklist in
+> **Status: untested.** The firmware compiles. The compose file passes
+> `docker compose config`, and the Node-RED decode function was run against
+> sample messages. But **the containers have never been started and the
+> firmware has never run on the board**. See the testing checklist in
 > [dev-docs/firmware.md](dev-docs/firmware.md#testing-checklist-hardware).
 
 ```

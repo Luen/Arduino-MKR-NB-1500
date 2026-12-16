@@ -57,10 +57,15 @@ firmware/
 - **QoS 1, and readings are dropped only after the PUBACK.** `MqttClient::endMessage()`
   blocks until the broker acks a QoS 1 publish. Only then does `main.cpp`
   drop those readings from the buffer. Readings carry a UTC `ts` from the
-  network clock (`AT+CCLK`), so a re-send overwrites in InfluxDB instead of
-  duplicating.
+  network clock (`AT+CCLK`, read at the same moment as the RTC). The offset is
+  only updated on more than 2 s of drift, so a re-send normally overwrites in
+  InfluxDB instead of duplicating.
 - **Ages and timestamps.** The RTC is used only as a monotonic seconds
-  counter (`millis()` stops in standby). `utcOffset` maps it to UTC once the
+  counter (`millis()` stops in standby). `main.cpp` must `rtc.begin(false)`
+  its own RTCZero instance: RTCZero only issues a hardware read request on
+  an instance where `begin()` ran, so reading through an un-begun instance
+  returns a frozen clock. ArduinoLowPower has a separate instance for the
+  wake alarm. Sleeps are at least 3 s, because the alarm has 1 s resolution. `utcOffset` maps it to UTC once the
   network has given us the time. Until then the server uses
   receive time minus `a` (age).
 - **Watchdog on GCLK5.** RTCZero/ArduinoLowPower own GCLK2, and Adafruit

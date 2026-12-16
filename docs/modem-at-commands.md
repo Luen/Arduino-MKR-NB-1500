@@ -34,8 +34,10 @@ it's doing.
    Check it with `AT+UMNOPROF?`, which should reply `+UMNOPROF: 4`.
 
    > The old README here said `100` is Telstra. **100 is "standard Europe"**;
-   > Telstra is **4** (in u-blox's `+UMNOPROF` table: 0 SW default, 1 SIM ICCID
-   > select, 2 AT&T, 3 Verizon, 4 Telstra, 5 T-Mobile US, 100 standard Europe).
+   > Telstra is **4**. Sources: SparkFun's driver for this exact modem
+   > (SARA-R410M-02B, `MNO_TELSTRA = 4` in the SparkFun LTE Shield library),
+   > and the `+UMNOPROF` table in the u-blox PDF in `docs/reference/`. To list
+   > what your module's firmware supports, use `AT+UMNOPROF=?`.
 
 2. **Radio access technology (RAT).**
    ```
@@ -64,7 +66,7 @@ change.
 |---|---|---|
 | `AT+CPIN?` | `+CPIN: READY` | SIM detected and unlocked |
 | `AT+CEREG?` | `+CEREG: 0,1` or `0,5` | Registered (home / roaming). `0,2` = searching, `0,0` = not searching, `0,3` = denied |
-| `AT+COPS?` | `+COPS: 0,0,"Telstra",7` or `...,9` | Operator and access technology: **7 = LTE Cat-M1, 9 = NB-IoT** (3GPP TS 27.007; the old README said 8, but in 27.007 8 is EC-GSM-IoT) |
+| `AT+COPS?` | `+COPS: 0,0,"Telstra",7` | Operator and access technology. **7 = LTE Cat-M1.** NB-IoT should report **9** (E-UTRAN NB-S1 in 3GPP TS 27.007, where 8 is EC-GSM-IoT). The old README said 8. *Not confirmed against the SARA-R4 manual*: note what yours shows when it's on NB-IoT |
 | `AT+CSQ` | `+CSQ: 10..31,99` | Signal. dBm ≈ −113 + 2 × first number. Below about 10 is poor. `99,99` = no signal or not registered |
 | `AT+CESQ` | | Extended signal quality, including RSRP/RSRQ |
 | `AT+CGDCONT?` | your APN | PDP context |
